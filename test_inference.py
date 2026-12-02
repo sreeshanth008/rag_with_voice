@@ -1,16 +1,53 @@
-from huggingface_hub import InferenceClient
+import json
+import urllib.error
+import urllib.request
 
-def chatbot(prompt,hf_token):
+GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
+AVAILABLE_MODELS = [
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-120b",
+]
 
-    client=InferenceClient(
-    model="mistralai/Mistral-7B-Instruct-v0.2",
-    token=hf_token
-    )
-    
-    messages=[
-        {"role": "system", "content": "You are a helpful and knowledgeable and intelligent assistant."},
-        {"role": "user","content":prompt }
+
+def chatbot(prompt, api_key):
+    messages = [
+        {"role": "system", "content": "You are a helpful, knowledgeable, and intelligent assistant."},
+        {"role": "user", "content": prompt},
     ]
-    response=client.chat_completion(messages=messages,max_tokens=200,temperature=0.2)
 
-    return response.choices[0].message.content
+    last_error = None
+    for model_name in AVAILABLE_MODELS:
+        payload = json.dumps({
+            "model": model_name,
+            "messages": messages,
+            "max_tokens": 500,
+            "temperature": 0.2,
+        }).encode("utf-8")
+
+        req = urllib.request.Request(
+            GROQ_API_URL,
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "User-Agent": "Mozilla/5.0",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return data["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", errors="replace")
+            last_error = f"HTTP {e.code}: {body}"
+            continue
+        except Exception as e:
+            last_error = repr(e)
+            continue
+
+    return (
+        "Groq inference error: Could not complete inference call.\n"
+        f"Details: {last_error}"
+    )
