@@ -17,12 +17,17 @@ with st.sidebar:
     st.header("Configuration")
     uploaded_file = st.file_uploader("Upload a file", type=["pdf", "txt"])
 
-# Use a Groq API key from the environment only (no UI prompt).
+# Use a Groq API key from the environment or Streamlit secrets (no UI prompt).
 groq_api_key = os.getenv("GROQ_API_KEY") or os.getenv("groq_api_key")
+if not groq_api_key:
+    try:
+        groq_api_key = st.secrets.get("GROQ_API_KEY") or st.secrets.get("groq_api_key")
+    except Exception:
+        groq_api_key = None
 
 
 
-@st.cache_resource
+@st.cache_resource(show_spinner=False)
 def load_embed_model():
     return SentenceTransformer("all-MiniLM-L6-v2")
 
